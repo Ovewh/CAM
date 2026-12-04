@@ -1152,6 +1152,15 @@ subroutine micro_pumas_cam_init(pbuf2d)
    call addfld ('FCTL',        horiz_only,   'A', 'fraction', 'Fractional occurrence of cloud top liquid',  sampled_on_subcycle=.true.)
    call addfld ('FCTI',        horiz_only,   'A', 'fraction', 'Fractional occurrence of cloud top ice',     sampled_on_subcycle=.true.)
 
+   ! Maximum-random overlap cloud-top diagnostics
+   call addfld ('ct_clt',       horiz_only,   'A', 'fraction', 'Maximum-random overlap total cloud fraction', sampled_on_subcycle=.true.)
+   call addfld ('ct_lcc',       horiz_only,   'A', 'fraction', 'Maximum-random overlap liquid cloud fraction', sampled_on_subcycle=.true.)
+   call addfld ('ct_icc',       horiz_only,   'A', 'fraction', 'Maximum-random overlap ice cloud fraction', sampled_on_subcycle=.true.)
+   call addfld ('ct_rel',       horiz_only,   'A', 'm',        'Liquid cloud fraction weighted effective radius', sampled_on_subcycle=.true.)
+   call addfld ('ct_nl',        horiz_only,   'A', 'm-3',      'Liquid cloud fraction weighted number concentration', sampled_on_subcycle=.true.)
+   call addfld ('ct_rei',       horiz_only,   'A', 'm',        'Ice cloud fraction weighted effective radius', sampled_on_subcycle=.true.)
+   call addfld ('ct_t',         horiz_only,   'A', 'K',        'Cloud fraction weighted cloud temperature', sampled_on_subcycle=.true.)
+
    ! Bennartz cloud top diagnostics for comparing to Bernartz CDNC concentrations
    call addfld ('ACTNL_B', horiz_only, 'A', 'm-3',  'Average Cloud Top   droplet number (Bennartz)',        sampled_on_subcycle=.true.)       
    call addfld ('FCTL_B', horiz_only, 'A', 'fraction','Fractional occurrence of cloud top liquid (Bennartz)', sampled_on_subcycle=.true.)      
