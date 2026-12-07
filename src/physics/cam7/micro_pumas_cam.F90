@@ -1152,6 +1152,22 @@ subroutine micro_pumas_cam_init(pbuf2d)
    call addfld ('FCTL',        horiz_only,   'A', 'fraction', 'Fractional occurrence of cloud top liquid',  sampled_on_subcycle=.true.)
    call addfld ('FCTI',        horiz_only,   'A', 'fraction', 'Fractional occurrence of cloud top ice',     sampled_on_subcycle=.true.)
 
+   ! Maximum-random overlap cloud-top diagnostics
+   call addfld ('ct_clt', horiz_only, 'A', 'fraction', &
+        'Maximum-random overlap total cloud fraction', sampled_on_subcycle=.true.)
+   call addfld ('ct_lcc', horiz_only, 'A', 'fraction', &
+        'Maximum-random overlap liquid cloud fraction', sampled_on_subcycle=.true.)
+   call addfld ('ct_icc', horiz_only, 'A', 'fraction', &
+        'Maximum-random overlap ice cloud fraction', sampled_on_subcycle=.true.)
+   call addfld ('ct_rel', horiz_only, 'A', 'm', &
+        'Liquid cloud fraction weighted effective radius', sampled_on_subcycle=.true.)
+   call addfld ('ct_nl', horiz_only, 'A', 'm-3', &
+        'Liquid cloud fraction weighted number concentration', sampled_on_subcycle=.true.)
+   call addfld ('ct_rei', horiz_only, 'A', 'm', &
+        'Ice cloud fraction weighted effective radius', sampled_on_subcycle=.true.)
+   call addfld ('ct_t', horiz_only, 'A', 'K', &
+        'Cloud fraction weighted cloud temperature', sampled_on_subcycle=.true.)
+
    ! Bennartz cloud top diagnostics for comparing to Bernartz CDNC concentrations
    call addfld ('ACTNL_B', horiz_only, 'A', 'm-3',  'Average Cloud Top   droplet number (Bennartz)',        sampled_on_subcycle=.true.)       
    call addfld ('FCTL_B', horiz_only, 'A', 'fraction','Fractional occurrence of cloud top liquid (Bennartz)', sampled_on_subcycle=.true.)      
@@ -1571,6 +1587,16 @@ subroutine micro_pumas_cam_tend(state, ptend, dtime, pbuf)
 
    integer :: i, k, itim_old, it
 
+   real(r8) :: clear_sky
+   real(r8) :: clear_sky_max
+   real(r8) :: cover
+   real(r8) :: cover_prev
+   real(r8) :: visible_cover
+   real(r8) :: liquid_fraction
+   real(r8) :: ice_fraction
+   real(r8) :: liquid_cover
+   real(r8) :: ice_cover
+
    real(r8), parameter :: micron2meter = 1.e6_r8
    real(r8), parameter :: shapeparam = 1.e5_r8
 
@@ -1826,6 +1852,14 @@ subroutine micro_pumas_cam_tend(state, ptend, dtime, pbuf)
    real(r8) :: ctni_grid(pcols)
    real(r8) :: fcti_grid(pcols)
    real(r8) :: fctl_grid(pcols)
+   real(r8) :: ct_clt_grid(pcols)
+   real(r8) :: ct_lcc_grid(pcols)
+   real(r8) :: ct_icc_grid(pcols)
+   real(r8) :: ct_rel_grid(pcols)
+   real(r8) :: ct_nl_grid(pcols)
+   real(r8) :: ct_rei_grid(pcols)
+   real(r8) :: ct_t_grid(pcols)
+   real(r8) :: t_grid(pcols,pver)
 
    real(r8) :: ftem_grid(pcols,pver)
 
@@ -3547,6 +3581,71 @@ subroutine micro_pumas_cam_tend(state, ptend, dtime, pbuf)
       end do
    end do
 
+   if (hist_fld_active('ct_clt') .or. hist_fld_active('ct_lcc') .or. &
+       hist_fld_active('ct_icc') .or. hist_fld_active('ct_rel') .or. &
+       hist_fld_active('ct_nl') .or. hist_fld_active('ct_rei') .or. &
+       hist_fld_active('ct_t')) then
+
+      if (use_subcol_microp) then
+         call subcol_field_avg(state_loc%t, ngrdcol, lchnk, t_grid)
+      else
+         t_grid = state_loc%t
+      end if
+
+      ct_clt_grid = 0._r8
+      ct_lcc_grid = 0._r8
+      ct_icc_grid = 0._r8
+      ct_rel_grid = 0._r8
+      ct_nl_grid  = 0._r8
+      ct_rei_grid = 0._r8
+      ct_t_grid   = 0._r8
+
+      do i = 1, ngrdcol
+         clear_sky = 1._r8
+         clear_sky_max = 1._r8
+         cover_prev = 0._r8
+
+         do k = top_lev, pver
+            if (cld_grid(i,k) > 0._r8) then
+               clear_sky_max = min(clear_sky_max, 1._r8 - cld_grid(i,k))
+            else
+               clear_sky = clear_sky * clear_sky_max
+               clear_sky_max = 1._r8
+            end if
+
+            cover = 1._r8 - clear_sky * clear_sky_max
+            visible_cover = max(cover - cover_prev, 0._r8)
+            cover_prev = cover
+
+            liquid_fraction = 0._r8
+            ice_fraction = 0._r8
+            if (liqcldf_grid(i,k) > 0.01_r8 .and. icwmrst_grid(i,k) > 1.e-7_r8) then
+               liquid_fraction = liqcldf_grid(i,k)
+            end if
+            if (icecldf_grid(i,k) > 0.01_r8 .and. icimrst_grid(i,k) > 1.e-7_r8) then
+               ice_fraction = icecldf_grid(i,k)
+            end if
+
+            liquid_cover = 0._r8
+            ice_cover = 0._r8
+            if (liquid_fraction + ice_fraction > 0._r8) then
+               liquid_cover = visible_cover * liquid_fraction / &
+                    (liquid_fraction + ice_fraction)
+               ice_cover = visible_cover * ice_fraction / &
+                    (liquid_fraction + ice_fraction)
+            end if
+
+            ct_clt_grid(i) = ct_clt_grid(i) + visible_cover
+            ct_lcc_grid(i) = ct_lcc_grid(i) + liquid_cover
+            ct_icc_grid(i) = ct_icc_grid(i) + ice_cover
+            ct_rel_grid(i) = ct_rel_grid(i) + liquid_cover * rel_grid(i,k) * 1.e-6_r8
+            ct_nl_grid(i)  = ct_nl_grid(i) + liquid_cover * icwnc_grid(i,k)
+            ct_rei_grid(i) = ct_rei_grid(i) + ice_cover * rei_grid(i,k) * 1.e-6_r8
+            ct_t_grid(i)   = ct_t_grid(i) + visible_cover * t_grid(i,k)
+         end do
+      end do
+   end if
+
    ! Assign the values to the pbuf pointers if they exist in pbuf
    if (qrain_idx > 0)  qrout_grid_ptr = qrout_grid
    if (qsnow_idx > 0)  qsout_grid_ptr = qsout_grid
@@ -3850,6 +3949,13 @@ subroutine micro_pumas_cam_tend(state, ptend, dtime, pbuf)
    call outfld('ACTNI',       ctni_grid,        pcols, lchnk)
    call outfld('FCTL',        fctl_grid,        pcols, lchnk)
    call outfld('FCTI',        fcti_grid,        pcols, lchnk)
+   call outfld('ct_clt',      ct_clt_grid,      pcols, lchnk)
+   call outfld('ct_lcc',      ct_lcc_grid,      pcols, lchnk)
+   call outfld('ct_icc',      ct_icc_grid,      pcols, lchnk)
+   call outfld('ct_rel',      ct_rel_grid,      pcols, lchnk)
+   call outfld('ct_nl',       ct_nl_grid,       pcols, lchnk)
+   call outfld('ct_rei',      ct_rei_grid,      pcols, lchnk)
+   call outfld('ct_t',        ct_t_grid,        pcols, lchnk)
    call outfld('ICINC',       icinc_grid,       pcols, lchnk)
    call outfld('ICWNC',       icwnc_grid,       pcols, lchnk)
    call outfld('EFFLIQ_IND',  rel_fn_grid,      pcols, lchnk)
