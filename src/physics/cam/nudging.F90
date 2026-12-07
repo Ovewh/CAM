@@ -1457,6 +1457,7 @@ contains
     ! local variables
     integer                 :: rc
     integer                 :: nfile
+    character(len=cl), allocatable :: stream_files(:)
     character(len=*), parameter :: subname = "('nudging_stream_init')"
     !----------------------------------------------------------------
 
@@ -1489,6 +1490,11 @@ contains
        end if
     end do
 
+    stream_files = pack(nudge_filenames, nudge_filenames /= 'unset')
+    if (size(stream_files) == 0) then
+       call endrun(subname//' No nudging filenames specified')
+    end if
+
     ! Create module stream data type sdat_nudging
 
     call shr_strdata_init_from_inline(sdat_nudging_multi, &
@@ -1498,7 +1504,7 @@ contains
          model_clock         = model_clock,               &
          model_mesh          = model_mesh,                &
          stream_meshfile     = trim(nudge_meshfile),      &
-         stream_filenames    = nudge_filenames,           &
+         stream_filenames    = stream_files,              &
          stream_yearFirst    = nudge_data_year_first,     &
          stream_yearLast     = nudge_data_year_last,      &
          stream_yearAlign    = nudge_data_year_align,     &
@@ -1521,7 +1527,7 @@ contains
          model_clock         = model_clock,               &
          model_mesh          = model_mesh,                &
          stream_meshfile     = trim(nudge_meshfile),      &
-         stream_filenames    = nudge_filenames,           &
+         stream_filenames    = stream_files,              &
          stream_yearFirst    = nudge_data_year_first,     &
          stream_yearLast     = nudge_data_year_last,      &
          stream_yearAlign    = nudge_data_year_align,     &
